@@ -7,6 +7,7 @@ import type { Repository } from "typeorm";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { TOKEN_AUDIENCE, TOKEN_ISSUER } from "../constants/index.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -33,16 +34,24 @@ export class Tokenservice {
         const accessToken = jwt.sign(payload, privateKey, {
             algorithm: "RS256",
             expiresIn: "1d",
-            issuer: "auth-service",
+            issuer: TOKEN_ISSUER,
+            audience: TOKEN_AUDIENCE,
         });
         return accessToken;
     }
 
     generateRefreshToken(payload: JwtPayload) {
-        const refreshToken = jwt.sign(payload, Config.REFRESH_TOKEN_SECRET!, {
+        if (!Config.REFRESH_TOKEN_SECRET) {
+            throw createHttpError(
+                500,
+                "Refresh token secret is not configured",
+            );
+        }
+        const refreshToken = jwt.sign(payload, Config.REFRESH_TOKEN_SECRET, {
             algorithm: "HS256",
             expiresIn: "1y",
-            issuer: "auth-service",
+            issuer: TOKEN_ISSUER,
+            audience: TOKEN_AUDIENCE,
             jwtid: String(payload.id),
         });
         return refreshToken;
@@ -58,8 +67,12 @@ export class Tokenservice {
     }
 
     async deleteRefreshToken(tokenId: number) {
-        return this.refreshTokenRepostory.delete({
+        const result = await this.refreshTokenRepostory.delete({
             id: tokenId,
         });
+        if (typeof result?.affected === "number" && result.affected === 0) {
+            throw createHttpError(401, "Refresh token is no longer valid");
+        }
+        return result;
     }
 }
