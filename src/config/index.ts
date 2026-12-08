@@ -40,7 +40,8 @@ export function resolvePostgresSsl(
     const v = raw.toLowerCase();
     if (v === "true" || v === "1" || v === "require") {
         return {
-            rejectUnauthorized: dbSslRejectUnauthorized === "true",
+            // Fail closed: verify the database certificate unless explicitly disabled.
+            rejectUnauthorized: dbSslRejectUnauthorized !== "false",
         };
     }
     return undefined;

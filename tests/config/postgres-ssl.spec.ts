@@ -15,7 +15,7 @@ describe("resolvePostgresSsl", () => {
 
     it("prefers DB_SSL over PGSSLMODE when both are set", () => {
         expect(resolvePostgresSsl("true", "false", undefined)).toEqual({
-            rejectUnauthorized: false,
+            rejectUnauthorized: true,
         });
     });
 
@@ -25,19 +25,17 @@ describe("resolvePostgresSsl", () => {
         });
     });
 
-    it.each([
-        ["true", false],
-        ["1", false],
-        ["require", false],
-        ["TRUE", false],
-    ] as const)(
-        "enables SSL for %s and maps rejectUnauthorized from env",
-        (raw, rejectUnauthorized) => {
+    it.each([["true"], ["1"], ["require"], ["TRUE"]] as const)(
+        "enables SSL for %s with certificate verification by default",
+        (raw) => {
             expect(resolvePostgresSsl(raw, undefined, undefined)).toEqual({
-                rejectUnauthorized,
+                rejectUnauthorized: true,
             });
             expect(resolvePostgresSsl(undefined, raw, "true")).toEqual({
                 rejectUnauthorized: true,
+            });
+            expect(resolvePostgresSsl(raw, undefined, "false")).toEqual({
+                rejectUnauthorized: false,
             });
         },
     );
