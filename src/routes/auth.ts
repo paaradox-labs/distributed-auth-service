@@ -19,6 +19,7 @@ import authenticate from "../middlewares/authenticate.js";
 import type { AuthRequest } from "../types/index.js";
 import validateRefreshToken from "../middlewares/validateRefreshToken.js";
 import parseRefreshToken from "../middlewares/parseRefreshToken.js";
+import { rateLimit } from "../middlewares/rateLimit.js";
 
 const router: ReturnType<typeof express.Router> = express.Router();
 
@@ -34,7 +35,23 @@ const authController = new AuthController(
     credentialService,
 );
 
-router.post("/register", registerValidator, (async (
+const registerLimiter = rateLimit({
+    name: "auth-register",
+    windowMs: 60 * 60 * 1000,
+    max: 30,
+});
+const loginLimiter = rateLimit({
+    name: "auth-login",
+    windowMs: 15 * 60 * 1000,
+    max: 50,
+});
+const refreshLimiter = rateLimit({
+    name: "auth-refresh",
+    windowMs: 15 * 60 * 1000,
+    max: 120,
+});
+
+router.post("/register", registerLimiter, registerValidator, (async (
     req: Request,
     res: Response,
     next: NextFunction,
@@ -42,7 +59,7 @@ router.post("/register", registerValidator, (async (
     await authController.register(req, res, next);
 }) as RequestHandler);
 
-router.post("/login", loginValidator, (async (
+router.post("/login", loginLimiter, loginValidator, (async (
     req: Request,
     res: Response,
     next: NextFunction,
@@ -54,7 +71,7 @@ router.get("/self", authenticate, (async (req: Request, res: Response) => {
     await authController.self(req as AuthRequest, res);
 }) as RequestHandler);
 
-router.post("/refresh", validateRefreshToken, (async (
+router.post("/refresh", refreshLimiter, validateRefreshToken, (async (
     req: Request,
     res: Response,
     next: NextFunction,

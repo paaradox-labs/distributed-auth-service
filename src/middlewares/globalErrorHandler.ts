@@ -16,7 +16,7 @@ export const globalErrorHandler = (
     const isProduction = process.env.NODE_ENV === "production";
     let message = "Internal Server Error";
 
-    if (statusCode === 400) {
+    if (statusCode < 500) {
         message = err.message;
     }
 

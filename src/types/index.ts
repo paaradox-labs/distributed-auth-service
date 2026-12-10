@@ -6,7 +6,7 @@ export interface UserData {
     email: string;
     password: string;
     role: string;
-    tenantId: number;
+    tenantId?: number | undefined;
 }
 
 export interface RegisterUserRequest extends Request {
@@ -51,7 +51,7 @@ export interface LimitedUserData {
     lastName: string;
     role: string;
     email: string;
-    tenantId: number;
+    tenantId?: number | undefined;
 }
 export interface UpdateUserRequest extends Request {
     body: LimitedUserData;

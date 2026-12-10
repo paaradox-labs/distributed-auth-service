@@ -5,7 +5,12 @@ import createHttpError from "http-errors";
 export const canAccess = (roles: string[]) => {
     return (req: Request, res: Response, next: NextFunction) => {
         const _req = req as AuthRequest;
-        const roleFromToken = _req.auth.role;
+        const roleFromToken = _req.auth?.role;
+
+        if (!roleFromToken) {
+            next(createHttpError(401, "Authentication required"));
+            return;
+        }
 
         if (!roles.includes(roleFromToken)) {
             const error = createHttpError(

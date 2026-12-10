@@ -11,6 +11,21 @@ import { Roles } from "../constants/index.js";
 import type { User } from "../entity/User.js";
 import { Config } from "../config/index.js";
 
+const toSafeUser = (user: User) => ({
+    id: user.id,
+    firstName: user.firstName,
+    lastName: user.lastName,
+    email: user.email,
+    role: user.role,
+    tenant: user.tenant
+        ? {
+              id: user.tenant.id,
+              name: user.tenant.name,
+              address: user.tenant.address,
+          }
+        : null,
+});
+
 export class AuthController {
     constructor(
         private readonly userService: UserService,
@@ -31,29 +46,40 @@ export class AuthController {
         return false;
     }
 
+    private cookieBaseOptions() {
+        const secure = Config.NODE_ENV === "production";
+        const sameSite: "none" | "strict" = secure ? "none" : "strict";
+        return {
+            domain: Config.MAIN_DOMAIN,
+            sameSite,
+            secure,
+            httpOnly: true,
+            path: "/",
+        };
+    }
+
     private setAuthCookies(
         res: Response,
         accessToken: string,
         refreshToken: string,
     ) {
-        const secure = Config.NODE_ENV === "production";
-        const sameSite = secure ? "none" : "strict";
+        const base = this.cookieBaseOptions();
 
         res.cookie("accessToken", accessToken, {
-            domain: Config.MAIN_DOMAIN,
-            sameSite,
-            secure,
+            ...base,
             maxAge: 1000 * 60 * 60 * 24 * 1, // 1d
-            httpOnly: true,
         });
 
         res.cookie("refreshToken", refreshToken, {
-            domain: Config.MAIN_DOMAIN,
-            sameSite,
-            secure,
+            ...base,
             maxAge: 1000 * 60 * 60 * 24 * 365, // 1y
-            httpOnly: true,
         });
+    }
+
+    private clearAuthCookies(res: Response) {
+        const base = this.cookieBaseOptions();
+        res.clearCookie("accessToken", base);
+        res.clearCookie("refreshToken", base);
     }
 
     private badCredentials(next: NextFunction) {
@@ -92,12 +118,11 @@ export class AuthController {
             return;
         }
 
-        const { firstName, lastName, email, password, tenantId } = req.body;
+        // Public self-registration always creates a customer without a tenant.
+        // Tenant assignment is an admin-only operation via /users.
+        const { firstName, lastName, email, password } = req.body;
         this.logger.debug("New request to register a user", {
-            firstName,
-            lastName,
             email,
-            password: "*****",
         });
         try {
             const user = await this.userService.create({
@@ -106,7 +131,7 @@ export class AuthController {
                 email,
                 password,
                 role: Roles.CUSTOMER,
-                tenantId,
+                tenantId: undefined,
             });
 
             this.logger.info("User has been registered", { id: user.id });
@@ -115,7 +140,7 @@ export class AuthController {
                 await this.createSessionTokens(user);
             this.setAuthCookies(res, accessToken, refreshToken);
 
-            res.status(201).json(user);
+            res.status(201).json(toSafeUser(user));
         } catch (error) {
             next(error);
             return;
@@ -131,14 +156,8 @@ export class AuthController {
 
         this.logger.debug("New request to login a user", {
             email,
-            password: "*****",
         });
 
-        // Check if the username (email) exists in database
-        // Compare password
-        // Generate tokens
-        // Add tokens to cookies
-        // Return the response (id)
         try {
             const user = await this.userService.findByEmailWithPassword(email);
 
@@ -176,17 +195,30 @@ export class AuthController {
     }
 
     async self(req: AuthRequest, res: Response) {
-        // token req.auth.id
-        const user = await this.userService.findById(Number(req.auth.sub));
-        res.json({
-            ...user,
-            password: undefined,
-        });
+        const userId = Number(req.auth?.sub);
+        if (!Number.isSafeInteger(userId) || userId < 1) {
+            res.json(null);
+            return;
+        }
+        const user = await this.userService.findById(userId);
+        res.json(user ? toSafeUser(user) : null);
     }
 
     async refresh(req: AuthRequest, res: Response, next: NextFunction) {
         try {
-            const user = await this.userService.findById(Number(req.auth.sub));
+            const userId = Number(req.auth?.sub);
+            const refreshTokenId = Number(req.auth?.id);
+            if (
+                !Number.isSafeInteger(userId) ||
+                userId < 1 ||
+                !Number.isSafeInteger(refreshTokenId) ||
+                refreshTokenId < 1
+            ) {
+                next(createHttpError(401, "Invalid refresh token"));
+                return;
+            }
+
+            const user = await this.userService.findById(userId);
 
             if (!user) {
                 next(
@@ -195,20 +227,11 @@ export class AuthController {
                 return;
             }
 
-            const payload: JwtPayload = {
-                sub: String(user.id),
-                role: user.role,
-                tenant: user.tenant ? String(user.tenant?.id) : "",
-                firstName: user.firstName,
-                lastName: user.lastName,
-                email: user.email,
-            };
-
-            const accessToken = this.tokenService.generateAccessToken(payload);
-            const { refreshToken } = await this.createSessionTokens(user);
-
-            // Delete Old Refresh Token
-            await this.tokenService.deleteRefreshToken(Number(req.auth.id));
+            // Rotate atomically from the client's perspective: invalidate the old
+            // token before persisting a replacement so it cannot be reused.
+            await this.tokenService.deleteRefreshToken(refreshTokenId);
+            const { accessToken, refreshToken } =
+                await this.createSessionTokens(user);
 
             this.setAuthCookies(res, accessToken, refreshToken);
 
@@ -227,22 +250,19 @@ export class AuthController {
 
     async logout(req: AuthRequest, res: Response, next: NextFunction) {
         try {
-            await this.tokenService.deleteRefreshToken(Number(req.auth.id));
+            const refreshTokenId = Number(req.auth?.id);
+            if (!Number.isSafeInteger(refreshTokenId) || refreshTokenId < 1) {
+                next(createHttpError(401, "Invalid refresh token"));
+                return;
+            }
+            await this.tokenService.deleteRefreshToken(refreshTokenId);
             this.logger.info("Refresh token has been deleted", {
                 id: req.auth.id,
             });
             this.logger.info("User has been logged out.", {
                 id: req.auth.sub,
             });
-            const secure = Config.NODE_ENV === "production";
-            res.clearCookie("accessToken", {
-                domain: Config.MAIN_DOMAIN,
-                secure,
-            });
-            res.clearCookie("refreshToken", {
-                domain: Config.MAIN_DOMAIN,
-                secure,
-            });
+            this.clearAuthCookies(res);
 
             res.json({});
         } catch (error) {

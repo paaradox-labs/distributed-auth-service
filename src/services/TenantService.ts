@@ -13,7 +13,8 @@ export class TenantService {
         const queryBuilder = this.tenantRepository.createQueryBuilder("tenant");
 
         if (validatedQuery.q) {
-            const searchTerm = `%${validatedQuery.q}%`;
+            const escaped = validatedQuery.q.replace(/[\\%_]/g, "\\$&");
+            const searchTerm = `%${escaped}%`;
 
             queryBuilder.where(
                 "CONCAT(tenant.name, ' ', tenant.address) ILike :q",

@@ -49,7 +49,11 @@ export class UserController {
         const { firstName, lastName, role, email, tenantId } = req.body;
         const userId = req.params.id;
 
-        if (Number.isNaN(Number(userId))) {
+        if (
+            typeof userId !== "string" ||
+            !/^\d+$/.test(userId) ||
+            Number(userId) < 1
+        ) {
             next(createHttpError(400, "Invalid URL Param"));
             return;
         }
@@ -76,6 +80,10 @@ export class UserController {
     }
 
     async getAll(req: Request, res: Response, next: NextFunction) {
+        const result = validationResult(req);
+        if (!result.isEmpty()) {
+            return res.status(400).json({ errors: result.array() });
+        }
         const validatedQuery = matchedData(req, { onlyValidData: true });
         try {
             const [users, count] = await this.userService.getAll(
@@ -96,7 +104,11 @@ export class UserController {
     async getOne(req: Request, res: Response, next: NextFunction) {
         const userId = req.params.id;
 
-        if (Number.isNaN(Number(userId))) {
+        if (
+            typeof userId !== "string" ||
+            !/^\d+$/.test(userId) ||
+            Number(userId) < 1
+        ) {
             next(createHttpError(400, "Invalid URL Param."));
             return;
         }
@@ -120,7 +132,11 @@ export class UserController {
     async destroy(req: Request, res: Response, next: NextFunction) {
         const userId = req.params.id;
 
-        if (Number.isNaN(Number(userId))) {
+        if (
+            typeof userId !== "string" ||
+            !/^\d+$/.test(userId) ||
+            Number(userId) < 1
+        ) {
             next(createHttpError(400, "Invalid URL Param."));
             return;
         }

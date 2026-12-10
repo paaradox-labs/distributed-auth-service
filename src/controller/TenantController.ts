@@ -39,17 +39,26 @@ export class TenantController {
     }
 
     async getAll(req: Request, res: Response, next: NextFunction) {
+        const result = validationResult(req);
+        if (!result.isEmpty()) {
+            return res.status(400).json({ errors: result.array() });
+        }
         const validatedQuery = matchedData(req, { onlyValidData: true });
         try {
             const [tenants, count] = await this.tenantService.getAll(
                 validatedQuery as TenantQueryParams,
             );
-            this.logger.info("All tennat has been fetched");
+            this.logger.info("All tenants have been fetched");
             res.json({
                 currentPage: validatedQuery.currentPage as number,
                 perPage: validatedQuery.perPage as number,
                 total: count,
-                data: tenants,
+                // Public storefront bootstrap only needs public tenant details.
+                data: tenants.map((tenant) => ({
+                    id: tenant.id,
+                    name: tenant.name,
+                    address: tenant.address,
+                })),
             });
         } catch (error) {
             next(error);
@@ -59,7 +68,11 @@ export class TenantController {
     async getOne(req: Request, res: Response, next: NextFunction) {
         const tenantId = req.params.id;
 
-        if (Number.isNaN(Number(tenantId))) {
+        if (
+            typeof tenantId !== "string" ||
+            !/^\d+$/.test(tenantId) ||
+            Number(tenantId) < 1
+        ) {
             next(createHttpError(400, "Invalid URL Params"));
             return;
         }
@@ -88,7 +101,11 @@ export class TenantController {
         const { name, address } = req.body;
         const tenantId = req.params.id;
 
-        if (Number.isNaN(Number(tenantId))) {
+        if (
+            typeof tenantId !== "string" ||
+            !/^\d+$/.test(tenantId) ||
+            Number(tenantId) < 1
+        ) {
             next(createHttpError(400, "Invalid url param."));
             return;
         }
@@ -110,7 +127,11 @@ export class TenantController {
     async destroy(req: Request, res: Response, next: NextFunction) {
         const tenantId = req.params.id;
 
-        if (Number.isNaN(Number(tenantId))) {
+        if (
+            typeof tenantId !== "string" ||
+            !/^\d+$/.test(tenantId) ||
+            Number(tenantId) < 1
+        ) {
             next(createHttpError(400, "Invalid url param."));
             return;
         }

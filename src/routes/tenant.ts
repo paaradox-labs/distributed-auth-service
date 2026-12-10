@@ -15,6 +15,7 @@ import { Roles } from "../constants/index.js";
 import type { CreateTenantRequest } from "../types/index.js";
 import tenantValidator from "../validators/tenant-validator.js";
 import listUserValidator from "../validators/list-user-validator.js";
+import { rateLimit } from "../middlewares/rateLimit.js";
 
 const router: ReturnType<typeof express.Router> = express.Router();
 
@@ -47,8 +48,15 @@ router.delete(
     (req, res, next) => tenantController.destroy(req, res, next),
 );
 
+const tenantListLimiter = rateLimit({
+    name: "tenant-list",
+    windowMs: 15 * 60 * 1000,
+    max: 300,
+});
+
 router.get(
     "/",
+    tenantListLimiter,
     listUserValidator,
     (req: Request, res: Response, next: NextFunction) =>
         tenantController.getAll(req, res, next),

@@ -42,7 +42,11 @@ export class UserService {
             password: hashedPassword,
             role,
         };
-        if (typeof tenantId === "number" && !Number.isNaN(tenantId)) {
+        if (
+            typeof tenantId === "number" &&
+            Number.isInteger(tenantId) &&
+            tenantId > 0
+        ) {
             newUser.tenant = { id: tenantId };
         }
 
@@ -99,7 +103,9 @@ export class UserService {
                 email,
                 ...(role === Roles.ADMIN
                     ? ({ tenant: null } as never)
-                    : typeof tenantId === "number" && !Number.isNaN(tenantId)
+                    : typeof tenantId === "number" &&
+                        Number.isInteger(tenantId) &&
+                        tenantId > 0
                       ? { tenant: { id: tenantId } }
                       : {}),
             });
@@ -116,7 +122,8 @@ export class UserService {
         const queryBuilder = this.userRepository.createQueryBuilder("user");
 
         if (validatedQuery.q) {
-            const searchTerm = `%${validatedQuery.q}%`;
+            const escaped = validatedQuery.q.replace(/[\\%_]/g, "\\$&");
+            const searchTerm = `%${escaped}%`;
             queryBuilder.where(
                 new Brackets((qb) => {
                     qb.where(
