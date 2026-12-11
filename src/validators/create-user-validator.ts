@@ -7,33 +7,40 @@ export default checkSchema({
     firstName: {
         trim: true,
         errorMessage: "First Name is required",
+        isString: true,
         notEmpty: true,
+        isLength: { options: { max: 100 } },
     },
     lastName: {
         trim: true,
         errorMessage: "Last Name is required",
+        isString: true,
         notEmpty: true,
+        isLength: { options: { max: 100 } },
     },
     email: {
         trim: true,
         errorMessage: "Email is required",
+        isString: true,
         notEmpty: true,
         isEmail: {
             errorMessage: "Email should be a valid email",
         },
+        isLength: { options: { max: 255 } },
     },
     password: {
-        trim: true,
         errorMessage: "Password is required",
+        isString: true,
         notEmpty: true,
         isLength: {
-            options: { min: 9 },
+            options: { min: 9, max: 128 },
             errorMessage: "Password should be at least 9 characters",
         },
     },
     role: {
         trim: true,
         errorMessage: "Role is required",
+        isString: true,
         notEmpty: true,
         isIn: {
             options: [allowedRoles],
@@ -44,14 +51,14 @@ export default checkSchema({
         errorMessage: "Tenant ID is required",
         custom: {
             options: (value, { req }) => {
-                const num = Number(value);
                 const role = req.body.role;
                 if (role === Roles.ADMIN) {
                     return true;
                 }
-                if (!value) {
+                if (value === undefined || value === null || value === "") {
                     throw new Error("Tenant ID is required");
                 }
+                const num = Number(value);
                 if (!Number.isInteger(num) || num < 1) {
                     throw new Error("Tenant ID must be a positive integer");
                 }
